@@ -41,7 +41,7 @@ def serialize_product(product: Product, db: Session) -> ProductOut:
 @router.get("", response_model=List[ProductOut])
 def list_products(
     search: Optional[str] = None,
-    active_only: bool = False,
+    active_only: bool = True,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):

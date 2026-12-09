@@ -7,7 +7,8 @@
     "android": {
       "package": "com.rentalshop.management",
       "adaptiveIcon": {
-        "backgroundColor": "#1E3A8A"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0F766E"
       }
     },
     "plugins": [
@@ -19,6 +20,7 @@
         "projectId": "899751f6-d23a-4c25-a5a2-80cd36fa98d7"
       }
     },
-    "owner": "swathy01"
+    "owner": "swathy01",
+    "icon": "./assets/icon.png"
   }
 }

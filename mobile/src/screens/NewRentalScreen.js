@@ -15,8 +15,7 @@ export default function NewRentalScreen({ navigation }) {
   const [address, setAddress] = useState('');
 
   const [rentalDate, setRentalDate] = useState(todayStr);
-  const [expectedReturnDate, setExpectedReturnDate] = useState(todayStr);
-  const [pickerTarget, setPickerTarget] = useState(null);
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   const [items, setItems] = useState([
     { product_id: null, searchText: '', showDropdown: false, quantity: '1', rental_rate: '' },
@@ -44,19 +43,12 @@ export default function NewRentalScreen({ navigation }) {
   };
 
   const onDatePicked = (event, selectedDate) => {
-    const target = pickerTarget;
-    if (Platform.OS === 'android') setPickerTarget(null);
+    if (Platform.OS === 'android') setShowDatePicker(false);
     if (event.type === 'dismissed' || !selectedDate) return;
 
     const formatted = selectedDate.toISOString().split('T')[0];
-    if (target === 'rental') {
-      setRentalDate(formatted);
-      clearFieldError('rentalDate');
-    }
-    if (target === 'return') {
-      setExpectedReturnDate(formatted);
-      clearFieldError('expectedReturnDate');
-    }
+    setRentalDate(formatted);
+    clearFieldError('rentalDate');
   };
 
   const addProductRow = () => {
@@ -117,10 +109,6 @@ export default function NewRentalScreen({ navigation }) {
       newErrors.rentalDate = true;
       missingLabels.push('Rental Date');
     }
-    if (!expectedReturnDate.trim()) {
-      newErrors.expectedReturnDate = true;
-      missingLabels.push('Return Date');
-    }
 
     items.forEach((item, idx) => {
       if (!item.product_id) {
@@ -159,7 +147,7 @@ export default function NewRentalScreen({ navigation }) {
         phone_number: phoneNumber.replace(/\D/g, ''),
         address: address.trim() || 'Local Customer',
         rental_date: rentalDate,
-        expected_return_date: expectedReturnDate,
+        expected_return_date: rentalDate,
         items: items.map((i) => ({
           product_id: i.product_id,
           quantity: parseInt(i.quantity, 10),
@@ -235,50 +223,27 @@ export default function NewRentalScreen({ navigation }) {
         />
       </View>
 
-      {/* 2. Dates */}
+      {/* 2. Date */}
       <View style={styles.card}>
-        <Text style={styles.stepTitle}>2. Dates</Text>
-        <View style={styles.rowBetween}>
-          <View style={{ width: '48%' }}>
-            <Text style={styles.label}>Rental Date</Text>
-            <View style={[styles.dateInputRow, errors.rentalDate && styles.inputError]}>
-              <TextInput
-                style={styles.dateText}
-                placeholder="YYYY-MM-DD"
-                value={rentalDate}
-                onChangeText={(v) => {
-                  setRentalDate(v);
-                  clearFieldError('rentalDate');
-                }}
-              />
-              <TouchableOpacity style={styles.calBtn} onPress={() => setPickerTarget('rental')}>
-                <Ionicons name="calendar" size={22} color="#0F766E" />
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          <View style={{ width: '48%' }}>
-            <Text style={styles.label}>Return Date</Text>
-            <View style={[styles.dateInputRow, errors.expectedReturnDate && styles.inputError]}>
-              <TextInput
-                style={styles.dateText}
-                placeholder="YYYY-MM-DD"
-                value={expectedReturnDate}
-                onChangeText={(v) => {
-                  setExpectedReturnDate(v);
-                  clearFieldError('expectedReturnDate');
-                }}
-              />
-              <TouchableOpacity style={styles.calBtn} onPress={() => setPickerTarget('return')}>
-                <Ionicons name="calendar" size={22} color="#0F766E" />
-              </TouchableOpacity>
-            </View>
-          </View>
+        <Text style={styles.stepTitle}>2. Rental Date</Text>
+        <View style={[styles.dateInputRow, errors.rentalDate && styles.inputError]}>
+          <TextInput
+            style={styles.dateText}
+            placeholder="YYYY-MM-DD"
+            value={rentalDate}
+            onChangeText={(v) => {
+              setRentalDate(v);
+              clearFieldError('rentalDate');
+            }}
+          />
+          <TouchableOpacity style={styles.calBtn} onPress={() => setShowDatePicker(true)}>
+            <Ionicons name="calendar" size={22} color="#0F766E" />
+          </TouchableOpacity>
         </View>
 
-        {pickerTarget && (
+        {showDatePicker && (
           <DateTimePicker
-            value={new Date((pickerTarget === 'rental' ? rentalDate : expectedReturnDate) || todayStr)}
+            value={new Date(rentalDate || todayStr)}
             mode="date"
             display="default"
             onChange={onDatePicked}
@@ -480,8 +445,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#FFFFFF',
   },
-  dateText: { flex: 1, padding: 11, fontSize: 14, color: '#0F172A' },
-  calBtn: { paddingHorizontal: 10, paddingVertical: 10 },
+  dateText: { flex: 1, padding: 11, fontSize: 15, color: '#0F172A' },
+  calBtn: { paddingHorizontal: 12, paddingVertical: 10 },
   itemBox: { backgroundColor: '#F8FAFC', padding: 10, borderRadius: 10, marginBottom: 10, borderWidth: 1, borderColor: '#E2E8F0' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   bold: { fontWeight: '700', fontSize: 14, color: '#1E293B' },

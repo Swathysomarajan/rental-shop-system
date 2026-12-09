@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useContext } from 'react';
-import { ScrollView, View, Text, StyleSheet, TouchableOpacity, RefreshControl } from 'react-native';
+import { ScrollView, View, Text, StyleSheet, TouchableOpacity, RefreshControl, Alert } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import api from '../api/client';
@@ -8,13 +8,18 @@ import { AuthContext } from '../context/AuthContext';
 export default function DashboardScreen({ navigation }) {
   const { user, logout } = useContext(AuthContext);
   const [data, setData] = useState(null);
+  const [activeRentals, setActiveRentals] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadDashboard = async () => {
     setRefreshing(true);
     try {
-      const res = await api.get('/dashboard');
-      setData(res.data);
+      const [dashRes, activeRes] = await Promise.all([
+        api.get('/dashboard'),
+        api.get('/rentals', { params: { rental_status: 'Active' } }),
+      ]);
+      setData(dashRes.data);
+      setActiveRentals(activeRes.data.slice(0, 6));
     } catch (e) {
       console.error(e);
     } finally {
@@ -24,6 +29,34 @@ export default function DashboardScreen({ navigation }) {
 
   useFocusEffect(useCallback(() => { loadDashboard(); }, []));
 
+  const handleQuickClose = (item) => {
+    const hasBalance = Number(item.balance_amount) > 0;
+    const notReturned = item.return_status !== 'Returned';
+    const notes = [];
+    if (notReturned) notes.push('return all rented items to stock');
+    if (hasBalance) notes.push(`mark ₹${item.balance_amount} balance as paid`);
+
+    const msg = notes.length > 0
+      ? `Close ${item.customer_name}'s rental? This will ${notes.join(' and ')}.`
+      : `Close ${item.customer_name}'s rental?`;
+
+    Alert.alert('Close Rental', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Close',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.post(`/rentals/${item.id}/quick-close`);
+            loadDashboard();
+          } catch (err) {
+            Alert.alert('Error', err.response?.data?.detail || 'Could not close rental');
+          }
+        },
+      },
+    ]);
+  };
+
   if (!data) return null;
 
   return (
@@ -32,124 +65,139 @@ export default function DashboardScreen({ navigation }) {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadDashboard} />}
     >
       <View style={styles.headerBar}>
-        <Text style={styles.welcome}>Staff: {user?.full_name}</Text>
+        <Text style={styles.welcome}>Shop: {user?.full_name}</Text>
         <TouchableOpacity onPress={logout}>
           <Text style={styles.logoutText}>Logout</Text>
         </TouchableOpacity>
       </View>
 
-      <View style={styles.quickActions}>
-        <TouchableOpacity
-          style={[styles.bigActionBtn, { backgroundColor: '#0F766E' }]}
-          onPress={() => navigation.navigate('New Rental')}
-        >
-          <Ionicons name="add-circle-outline" size={28} color="#FFFFFF" />
-          <Text style={styles.bigActionText}>New Rental</Text>
-        </TouchableOpacity>
+      {/* Primary Quick Actions */}
+      <TouchableOpacity
+        style={styles.primaryHeroBtn}
+        onPress={() => navigation.navigate('New Rental')}
+      >
+        <Ionicons name="add-circle" size={28} color="#FFFFFF" />
+        <Text style={styles.primaryHeroText}>NEW RENTAL</Text>
+      </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.bigActionBtn, { backgroundColor: '#1E293B' }]}
-          onPress={() => navigation.navigate('Rentals')}
-        >
-          <Ionicons name="search-outline" size={26} color="#FFFFFF" />
-          <Text style={styles.bigActionText}>Search Rentals</Text>
+      <View style={styles.quickGrid}>
+        <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('Rentals')}>
+          <Ionicons name="receipt-outline" size={24} color="#0F766E" />
+          <Text style={styles.quickTileText}>All Rentals</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('Stock')}>
+          <Ionicons name="cube-outline" size={24} color="#0F766E" />
+          <Text style={styles.quickTileText}>Stock</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('Search')}>
+          <Ionicons name="search-outline" size={24} color="#0F766E" />
+          <Text style={styles.quickTileText}>Search</Text>
         </TouchableOpacity>
       </View>
 
+      {/* Key Numbers */}
       <View style={styles.statsGrid}>
-        <View style={styles.statBox}>
+        <TouchableOpacity style={styles.statBox} onPress={() => navigation.navigate('Rentals')}>
           <Text style={styles.statNum}>{data.total_active_rentals}</Text>
           <Text style={styles.statLbl}>Active Rentals</Text>
-        </View>
-        <View style={styles.statBox}>
-          <Text style={[styles.statNum, { color: '#B91C1C' }]}>{data.overdue_rentals}</Text>
-          <Text style={styles.statLbl}>Overdue</Text>
-        </View>
-        <View style={styles.statBox}>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.statBox} onPress={() => navigation.navigate('Search')}>
+          <Text style={[styles.statNum, { color: '#B91C1C' }]}>{data.pending_payments}</Text>
+          <Text style={styles.statLbl}>Pending Balance</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.statBox} onPress={() => navigation.navigate('Stock')}>
           <Text style={[styles.statNum, { color: '#0F766E' }]}>{data.available_quantity}</Text>
           <Text style={styles.statLbl}>Available Stock</Text>
-        </View>
-        <View style={styles.statBox}>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.statBox} onPress={() => navigation.navigate('Stock')}>
           <Text style={[styles.statNum, { color: '#B45309' }]}>{data.currently_rented_quantity}</Text>
           <Text style={styles.statLbl}>Rented Out</Text>
-        </View>
+        </TouchableOpacity>
       </View>
 
-      {data.overdue_list.length > 0 && (
-        <View style={styles.alertBox}>
-          <Text style={[styles.alertHeader, { color: '#B91C1C' }]}>
-            Overdue Returns ({data.overdue_list.length})
-          </Text>
-          {data.overdue_list.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              style={styles.alertRow}
-              onPress={() => navigation.navigate('RentalDetail', { rentalId: item.id })}
-            >
-              <View>
-                <Text style={styles.custName}>{item.customer_name}</Text>
-                <Text style={styles.sub}>{item.phone_number} | Due: {item.expected_return_date}</Text>
-              </View>
-              <Text style={styles.balText}>Bal: ₹{item.balance_amount}</Text>
-            </TouchableOpacity>
-          ))}
+      {/* Direct Active Rentals List with Close Button */}
+      <View style={styles.sectionBox}>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>Active Rentals ({data.total_active_rentals})</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Rentals')}>
+            <Text style={styles.seeAllText}>See All</Text>
+          </TouchableOpacity>
         </View>
-      )}
 
-      {data.due_today_list.length > 0 && (
-        <View style={styles.alertBox}>
-          <Text style={[styles.alertHeader, { color: '#B45309' }]}>
-            Due Today ({data.due_today_list.length})
-          </Text>
-          {data.due_today_list.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              style={styles.alertRow}
-              onPress={() => navigation.navigate('RentalDetail', { rentalId: item.id })}
-            >
-              <View>
+        {activeRentals.length === 0 ? (
+          <Text style={styles.emptyText}>No active rentals right now</Text>
+        ) : (
+          activeRentals.map((item) => (
+            <View key={item.id} style={styles.rentalRow}>
+              <TouchableOpacity
+                style={{ flex: 1, paddingRight: 8 }}
+                onPress={() => navigation.navigate('RentalDetail', { rentalId: item.id })}
+              >
                 <Text style={styles.custName}>{item.customer_name}</Text>
-                <Text style={styles.sub}>{item.phone_number}</Text>
-              </View>
-              <Text style={styles.balText}>Bal: ₹{item.balance_amount}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
+                <Text style={styles.sub}>
+                  {item.phone_number} • {item.rental_date}
+                </Text>
+                <Text style={styles.amtLine}>
+                  Total: ₹{item.total_amount}  |  Bal: ₹{item.balance_amount}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.closeBtn} onPress={() => handleQuickClose(item)}>
+                <Text style={styles.closeBtnText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          ))
+        )}
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC', padding: 14 },
-  headerBar: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14, alignItems: 'center' },
+  headerBar: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12, alignItems: 'center' },
   welcome: { fontSize: 15, fontWeight: '700', color: '#1E293B' },
   logoutText: { color: '#B91C1C', fontWeight: '700', fontSize: 14 },
-  quickActions: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
-  bigActionBtn: {
-    width: '48%',
-    paddingVertical: 18,
-    borderRadius: 12,
+  primaryHeroBtn: {
+    backgroundColor: '#0F766E',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 16,
+    borderRadius: 12,
+    marginBottom: 10,
   },
-  bigActionText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', marginTop: 6 },
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 10 },
+  primaryHeroText: { color: '#FFFFFF', fontSize: 18, fontWeight: '800', marginLeft: 8 },
+  quickGrid: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 },
+  quickTile: {
+    width: '31.5%',
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  quickTileText: { color: '#0F172A', fontSize: 13, fontWeight: '700', marginTop: 4 },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 6 },
   statBox: {
     width: '48%',
     backgroundColor: '#FFFFFF',
-    padding: 16,
+    padding: 14,
     borderRadius: 12,
-    marginBottom: 12,
+    marginBottom: 10,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
-  statNum: { fontSize: 26, fontWeight: '800', color: '#0F172A' },
-  statLbl: { fontSize: 13, color: '#64748B', marginTop: 4, fontWeight: '600' },
-  alertBox: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, marginBottom: 14, borderWidth: 1, borderColor: '#E2E8F0' },
-  alertHeader: { fontSize: 16, fontWeight: '800', marginBottom: 8 },
-  alertRow: {
+  statNum: { fontSize: 24, fontWeight: '800', color: '#0F172A' },
+  statLbl: { fontSize: 13, color: '#64748B', marginTop: 2, fontWeight: '600' },
+  sectionBox: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, marginBottom: 24, borderWidth: 1, borderColor: '#E2E8F0' },
+  sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  sectionTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  seeAllText: { fontSize: 13, fontWeight: '700', color: '#0F766E' },
+  emptyText: { color: '#64748B', fontSize: 14, paddingVertical: 12 },
+  rentalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -157,7 +205,16 @@ const styles = StyleSheet.create({
     borderTopColor: '#F1F5F9',
     paddingVertical: 10,
   },
-  custName: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
+  custName: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   sub: { fontSize: 13, color: '#64748B', marginTop: 2 },
-  balText: { fontSize: 14, fontWeight: '700', color: '#0F766E' },
+  amtLine: { fontSize: 13, fontWeight: '700', color: '#0F766E', marginTop: 2 },
+  closeBtn: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 8,
+  },
+  closeBtnText: { color: '#B91C1C', fontWeight: '800', fontSize: 13 },
 });

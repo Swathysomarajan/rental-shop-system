@@ -1,114 +1,138 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, Alert } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
 import api from '../api/client';
 
 export default function SearchScreen({ navigation }) {
   const [query, setQuery] = useState('');
   const [rentalDate, setRentalDate] = useState('');
-  const [expectedReturnDate, setExpectedReturnDate] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [month, setMonth] = useState('');
-  const [paymentStatus, setPaymentStatus] = useState('');
-  const [rentalStatus, setRentalStatus] = useState('');
-  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [activeChip, setActiveChip] = useState('Active');
   const [results, setResults] = useState([]);
 
-  const executeSearch = async (overrides = {}) => {
+  const executeSearch = async (qVal = query, chip = activeChip, dateVal = rentalDate) => {
     const params = {
-      q: query || undefined,
-      rental_date: rentalDate || undefined,
-      expected_return_date: expectedReturnDate || undefined,
-      start_date: startDate || undefined,
-      end_date: endDate || undefined,
-      month: month ? parseInt(month, 10) : undefined,
-      payment_status: paymentStatus || undefined,
-      rental_status: rentalStatus || undefined,
-      overdue_only: overdueOnly || undefined,
-      ...overrides,
+      q: qVal.trim() || undefined,
+      rental_date: dateVal.trim() || undefined,
+      rental_status: chip === 'Active' || chip === 'Closed' ? chip : undefined,
+      payment_status: chip === 'Pending' ? 'Pending' : undefined,
     };
     const res = await api.get('/rentals', { params });
     setResults(res.data);
   };
 
-  const filterToday = () => {
-    const today = new Date().toISOString().split('T')[0];
-    setRentalDate(today);
-    executeSearch({ rental_date: today });
+  useFocusEffect(useCallback(() => { executeSearch(query, activeChip, rentalDate); }, []));
+
+  const selectChip = (chip) => {
+    setActiveChip(chip);
+    if (chip === 'Today') {
+      const today = new Date().toISOString().split('T')[0];
+      setRentalDate(today);
+      executeSearch(query, 'All', today);
+    } else {
+      setRentalDate('');
+      executeSearch(query, chip, '');
+    }
   };
 
-  const clearFilters = () => {
-    setQuery('');
-    setRentalDate('');
-    setExpectedReturnDate('');
-    setStartDate('');
-    setEndDate('');
-    setMonth('');
-    setPaymentStatus('');
-    setRentalStatus('');
-    setOverdueOnly(false);
-    setResults([]);
+  const handleCloseRental = (item) => {
+    const hasBalance = Number(item.balance_amount) > 0;
+    const notReturned = item.return_status !== 'Returned';
+    const notes = [];
+    if (notReturned) notes.push('return all rented items to stock');
+    if (hasBalance) notes.push(`mark ₹${item.balance_amount} balance as paid`);
+
+    const msg = notes.length > 0
+      ? `Close ${item.customer_name}'s rental? This will ${notes.join(' and ')}.`
+      : `Close ${item.customer_name}'s rental?`;
+
+    Alert.alert('Close Rental', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Close',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.post(`/rentals/${item.id}/quick-close`);
+            executeSearch(query, activeChip, rentalDate);
+          } catch (err) {
+            Alert.alert('Error', err.response?.data?.detail || 'Could not close rental');
+          }
+        },
+      },
+    ]);
   };
 
   return (
     <View style={styles.container}>
-      <TextInput
-        style={styles.searchBar}
-        placeholder="Search Customer, Phone, Rental ID, Product Name/Code..."
-        value={query}
-        onChangeText={setQuery}
-      />
-
-      <View style={styles.quickRow}>
-        <TouchableOpacity style={styles.quickBtn} onPress={filterToday}><Text style={styles.quickText}>Created Today</Text></TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.quickBtn, overdueOnly && styles.quickBtnActive]}
-          onPress={() => {
-            const next = !overdueOnly;
-            setOverdueOnly(next);
-            executeSearch({ overdue_only: next || undefined });
+      <View style={styles.searchBarRow}>
+        <Ionicons name="search" size={20} color="#64748B" />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Customer, Phone, Rental ID, Item..."
+          value={query}
+          onChangeText={(txt) => {
+            setQuery(txt);
+            executeSearch(txt, activeChip, rentalDate);
           }}
-        >
-          <Text style={overdueOnly ? styles.quickTextActive : styles.quickText}>Overdue</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={clearFilters}><Text style={styles.quickText}>Reset</Text></TouchableOpacity>
+        />
+        {query.length > 0 && (
+          <TouchableOpacity onPress={() => { setQuery(''); executeSearch('', activeChip, rentalDate); }}>
+            <Ionicons name="close-circle" size={20} color="#94A3B8" />
+          </TouchableOpacity>
+        )}
       </View>
 
-      <View style={styles.rowBetween}>
-        <TextInput style={[styles.smallInput, { width: '48%' }]} placeholder="Rental Date (YYYY-MM-DD)" value={rentalDate} onChangeText={setRentalDate} />
-        <TextInput style={[styles.smallInput, { width: '48%' }]} placeholder="Return Date (YYYY-MM-DD)" value={expectedReturnDate} onChangeText={setExpectedReturnDate} />
+      <View style={styles.chipRow}>
+        {[
+          { key: 'Active', label: 'Active' },
+          { key: 'Pending', label: 'Unpaid' },
+          { key: 'Today', label: 'Today' },
+          { key: 'Closed', label: 'Closed' },
+          { key: 'All', label: 'All' },
+        ].map((c) => (
+          <TouchableOpacity
+            key={c.key}
+            style={[styles.chip, activeChip === c.key && styles.chipActive]}
+            onPress={() => selectChip(c.key)}
+          >
+            <Text style={activeChip === c.key ? styles.chipTextActive : styles.chipText}>{c.label}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
-
-      <View style={styles.rowBetween}>
-        <TextInput style={[styles.smallInput, { width: '32%' }]} placeholder="From Date" value={startDate} onChangeText={setStartDate} />
-        <TextInput style={[styles.smallInput, { width: '32%' }]} placeholder="To Date" value={endDate} onChangeText={setEndDate} />
-        <TextInput style={[styles.smallInput, { width: '32%' }]} placeholder="Month (1-12)" keyboardType="numeric" value={month} onChangeText={setMonth} />
-      </View>
-
-      <View style={styles.rowBetween}>
-        <TextInput style={[styles.smallInput, { width: '48%' }]} placeholder="Pay Status (Pending/Fully Paid)" value={paymentStatus} onChangeText={setPaymentStatus} />
-        <TextInput style={[styles.smallInput, { width: '48%' }]} placeholder="Rental Status (Active/Closed)" value={rentalStatus} onChangeText={setRentalStatus} />
-      </View>
-
-      <TouchableOpacity style={styles.searchBtn} onPress={() => executeSearch()}>
-        <Text style={styles.searchBtnText}>Search Rentals</Text>
-      </TouchableOpacity>
 
       <FlatList
         data={results}
         keyExtractor={(item) => item.id.toString()}
+        ListEmptyComponent={<Text style={styles.empty}>No matching rentals</Text>}
         renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.card}
-            onPress={() => navigation.navigate('RentalDetail', { rentalId: item.id })}
-          >
-            <View style={styles.rowBetween}>
-              <Text style={styles.bold}>{item.rental_code} • {item.customer_name}</Text>
-              <Text style={styles.sub}>{item.rental_status}</Text>
+          <View style={styles.card}>
+            <View style={styles.cardMainRow}>
+              <TouchableOpacity
+                style={{ flex: 1, paddingRight: 10 }}
+                onPress={() => navigation.navigate('RentalDetail', { rentalId: item.id })}
+              >
+                <View style={styles.titleRow}>
+                  <Text style={styles.bold}>{item.customer_name}</Text>
+                  <Text style={styles.codeBadge}>{item.rental_code}</Text>
+                </View>
+                <Text style={styles.sub}>{item.phone_number} • Date: {item.rental_date}</Text>
+                <Text style={styles.amtLine}>
+                  Total: ₹{item.total_amount}  |  Bal: ₹{item.balance_amount}
+                </Text>
+              </TouchableOpacity>
+
+              {item.rental_status === 'Active' ? (
+                <TouchableOpacity style={styles.closeBtn} onPress={() => handleCloseRental(item)}>
+                  <Text style={styles.closeBtnText}>Close</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.closedBadge}>
+                  <Text style={styles.closedBadgeText}>Closed</Text>
+                </View>
+              )}
             </View>
-            <Text style={styles.sub}>{item.phone_number} | {item.rental_date} → {item.expected_return_date}</Text>
-            <Text style={styles.sub}>Amount: {item.total_amount} | {item.payment_status} | {item.return_status}</Text>
-          </TouchableOpacity>
+          </View>
         )}
       />
     </View>
@@ -116,18 +140,49 @@ export default function SearchScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F1F5F9', padding: 12 },
-  searchBar: { backgroundColor: '#fff', borderRadius: 8, padding: 12, borderWidth: 1, borderColor: '#CBD5E1', marginBottom: 8 },
-  quickRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
-  quickBtn: { flex: 1, backgroundColor: '#fff', padding: 8, borderRadius: 6, alignItems: 'center', marginHorizontal: 3, borderWidth: 1, borderColor: '#CBD5E1' },
-  quickBtnActive: { backgroundColor: '#DC2626', borderColor: '#DC2626' },
-  quickText: { fontSize: 12, fontWeight: '600', color: '#1E293B' },
-  quickTextActive: { fontSize: 12, fontWeight: '700', color: '#fff' },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  smallInput: { backgroundColor: '#fff', borderRadius: 6, padding: 8, borderWidth: 1, borderColor: '#CBD5E1', fontSize: 12 },
-  searchBtn: { backgroundColor: '#1E3A8A', padding: 12, borderRadius: 8, alignItems: 'center', marginBottom: 10 },
-  searchBtnText: { color: '#fff', fontWeight: '700' },
-  card: { backgroundColor: '#fff', padding: 12, borderRadius: 8, marginBottom: 8 },
-  bold: { fontWeight: '700', color: '#0F172A' },
-  sub: { fontSize: 12, color: '#475569', marginTop: 2 },
+  container: { flex: 1, backgroundColor: '#F8FAFC', padding: 12 },
+  searchBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    marginBottom: 10,
+  },
+  searchInput: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, fontSize: 15, color: '#0F172A' },
+  chipRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
+  chip: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 9,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginHorizontal: 2,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  chipActive: { backgroundColor: '#0F766E', borderColor: '#0F766E' },
+  chipText: { fontSize: 12, fontWeight: '700', color: '#334155' },
+  chipTextActive: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
+  card: { backgroundColor: '#FFFFFF', padding: 14, borderRadius: 12, marginBottom: 10, borderWidth: 1, borderColor: '#E2E8F0' },
+  cardMainRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  bold: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginRight: 8 },
+  codeBadge: { fontSize: 11, fontWeight: '700', color: '#0F766E', backgroundColor: '#CCFBF1', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
+  sub: { fontSize: 13, color: '#475569', marginTop: 4 },
+  amtLine: { fontSize: 13, fontWeight: '700', color: '#0F766E', marginTop: 4 },
+  closeBtn: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  closeBtnText: { color: '#B91C1C', fontWeight: '800', fontSize: 13 },
+  closedBadge: { backgroundColor: '#E2E8F0', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  closedBadgeText: { color: '#475569', fontWeight: '700', fontSize: 12 },
+  empty: { textAlign: 'center', marginTop: 40, color: '#64748B', fontSize: 15 },
 });

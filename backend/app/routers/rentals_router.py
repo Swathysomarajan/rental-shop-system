@@ -623,3 +623,60 @@ def close_rental(
     rental.closed_at = datetime.utcnow()
     db.commit()
     return get_rental_detail(rental.id, db, current_user)
+
+
+@router.post("/{rental_id}/quick-close", response_model=RentalDetailOut)
+def quick_close_rental(
+    rental_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    rental = db.query(Rental).filter(Rental.id == rental_id).with_for_update().first()
+    if not rental:
+        raise HTTPException(status_code=404, detail="Rental record not found")
+    if rental.rental_status == "Closed":
+        return get_rental_detail(rental.id, db, current_user)
+
+    product_ids = sorted({item.product_id for item in rental.items})
+    locked_products = db.query(Product).filter(Product.id.in_(product_ids)).with_for_update().all()
+    product_map = {p.id: p for p in locked_products}
+
+    for r_item in rental.items:
+        outstanding = r_item.quantity - r_item.returned_quantity
+        if outstanding > 0:
+            r_item.returned_quantity = r_item.quantity
+            prod = product_map[r_item.product_id]
+            prod.available_quantity += outstanding
+            db.add(ReturnRecord(
+                rental_id=rental.id,
+                rental_item_id=r_item.id,
+                product_id=prod.id,
+                quantity_returned=outstanding,
+                notes="Returned on rental close",
+                recorded_by=current_user.id,
+            ))
+            db.add(StockMovement(
+                product_id=prod.id,
+                quantity_change=outstanding,
+                movement_type="PRODUCT_RETURN",
+                reference=rental.rental_code,
+                notes=f"Returned on close from {rental.customer_name}",
+                created_by=current_user.id,
+            ))
+
+    if rental.balance_amount > Decimal("0.00"):
+        remaining = rental.balance_amount
+        db.add(Payment(
+            rental_id=rental.id,
+            amount=remaining,
+            notes="Settled on rental close",
+            recorded_by=current_user.id,
+        ))
+        rental.amount_paid += remaining
+        rental.balance_amount = Decimal("0.00")
+        rental.payment_status = "Fully Paid"
+
+    rental.rental_status = "Closed"
+    rental.closed_at = datetime.utcnow()
+    db.commit()
+    return get_rental_detail(rental.id, db, current_user)
