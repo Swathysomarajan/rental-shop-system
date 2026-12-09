@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Rental Shop Manager",
+    "slug": "rental-shop-manager",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "android": {
+      "package": "com.rentalshop.management",
+      "adaptiveIcon": {
+        "backgroundColor": "#1E3A8A"
+      }
+    },
+    "plugins": [
+      "@react-native-community/datetimepicker"
+    ]
+  }
+}
