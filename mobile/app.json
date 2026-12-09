@@ -11,7 +11,14 @@
       }
     },
     "plugins": [
-      "@react-native-community/datetimepicker"
-    ]
+      "@react-native-community/datetimepicker",
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "899751f6-d23a-4c25-a5a2-80cd36fa98d7"
+      }
+    },
+    "owner": "swathy01"
   }
 }
