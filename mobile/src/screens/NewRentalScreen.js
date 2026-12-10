@@ -175,7 +175,7 @@ export default function NewRentalScreen({ navigation }) {
   };
 
   return (
-    <ScrollView ref={scrollRef} style={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={scrollRef} style={styles.container} keyboardShouldPersistTaps="handled" nestedScrollEnabled={true}>
       {errorMsg !== '' && (
         <View style={styles.errorBanner}>
           <Ionicons name="alert-circle" size={22} color="#B91C1C" />
@@ -298,7 +298,7 @@ export default function NewRentalScreen({ navigation }) {
               {prodErr && <Text style={styles.fieldHint}>Select a valid item from the list</Text>}
 
               {item.showDropdown && (
-                <View style={styles.dropdownList}>
+                <ScrollView style={styles.dropdownList} nestedScrollEnabled={true} keyboardShouldPersistTaps="handled">
                   {filteredProducts.length === 0 ? (
                     <Text style={styles.noMatch}>No matching items</Text>
                   ) : (
@@ -320,7 +320,7 @@ export default function NewRentalScreen({ navigation }) {
                       </TouchableOpacity>
                     ))
                   )}
-                </View>
+                </ScrollView>
               )}
 
               <View style={[styles.rowBetween, { marginTop: 8 }]}>

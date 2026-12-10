@@ -85,11 +85,11 @@ export default function DashboardScreen({ navigation }) {
           <Ionicons name="receipt-outline" size={24} color="#0F766E" />
           <Text style={styles.quickTileText}>All Rentals</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('Stock')}>
+        <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('Products')}>
           <Ionicons name="cube-outline" size={24} color="#0F766E" />
           <Text style={styles.quickTileText}>Stock</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('Search')}>
+        <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('Rentals')}>
           <Ionicons name="search-outline" size={24} color="#0F766E" />
           <Text style={styles.quickTileText}>Search</Text>
         </TouchableOpacity>
@@ -101,15 +101,15 @@ export default function DashboardScreen({ navigation }) {
           <Text style={styles.statNum}>{data.total_active_rentals}</Text>
           <Text style={styles.statLbl}>Active Rentals</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.statBox} onPress={() => navigation.navigate('Search')}>
+        <TouchableOpacity style={styles.statBox} onPress={() => navigation.navigate('Rentals')}>
           <Text style={[styles.statNum, { color: '#B91C1C' }]}>{data.pending_payments}</Text>
           <Text style={styles.statLbl}>Pending Balance</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.statBox} onPress={() => navigation.navigate('Stock')}>
+        <TouchableOpacity style={styles.statBox} onPress={() => navigation.navigate('Products')}>
           <Text style={[styles.statNum, { color: '#0F766E' }]}>{data.available_quantity}</Text>
           <Text style={styles.statLbl}>Available Stock</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.statBox} onPress={() => navigation.navigate('Stock')}>
+        <TouchableOpacity style={styles.statBox} onPress={() => navigation.navigate('Products')}>
           <Text style={[styles.statNum, { color: '#B45309' }]}>{data.currently_rented_quantity}</Text>
           <Text style={styles.statLbl}>Rented Out</Text>
         </TouchableOpacity>
